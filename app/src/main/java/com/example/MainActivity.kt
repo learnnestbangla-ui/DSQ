@@ -25,33 +25,25 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.signOut
 import com.example.data.DmqsRepository
 import com.example.data.ResearchNote
 import com.example.export.ExportService
 import com.example.security.configureAppCheck
 import com.example.ui.screens.AiResearchAgentScreen
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BacktestingCenterScreen
 import com.example.ui.screens.ChartViewScreen
 import com.example.ui.screens.CodeWorkspaceScreen
@@ -74,15 +66,12 @@ import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.DmqsScreen
 import com.example.viewmodel.DmqsViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Mandatory Firebase App Check wiring with launch intent BEFORE Compose UI or ViewModels.
+        // STEP 1: Keep Firebase App Check initialized for Firebase AI Logic (no Auth required).
         configureAppCheck(this, intent)
 
         // STEP 2: Enable full edge-to-edge display.
@@ -97,85 +86,39 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DMQSResearchAppRoot() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
     var showSplash by remember { mutableStateOf(true) }
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var themeOverride by remember { mutableStateOf(ThemeMode.LIGHT) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    val repo = remember(context) { DmqsRepository(context) }
+    val vm: DmqsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                DmqsViewModel(repository = repo)
+            }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            scope = scope,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
-            onUnauthenticated = { /* Interactive button ready on AuthScreen */ }
-        )
-    }
+    )
 
     DMQSResearchTheme(themeMode = themeOverride) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            when {
-                showSplash -> {
-                    SplashScreen(onGetStarted = { showSplash = false })
-                }
-                currentUser == null -> {
-                    AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-                }
-                else -> {
-                    val user = currentUser!!
-                    val uid = user.uid
-                    key(uid) {
-                        val repo = remember(context) { DmqsRepository(context) }
-                        val vm: DmqsViewModel = viewModel(
-                            key = uid,
-                            factory = viewModelFactory {
-                                initializer {
-                                    DmqsViewModel(
-                                        userId = uid,
-                                        userDisplayName = user.displayName ?: "Trader",
-                                        repository = repo
-                                    )
-                                }
-                            }
-                        )
-                        AuthenticatedDmqsShell(
-                            vm = vm,
-                            userEmail = user.email.orEmpty(),
-                            userDisplayName = user.displayName ?: "Trader",
-                            onThemeChanged = { themeOverride = it },
-                            onSignOut = {
-                                signOut(credentialManager, scope) {
-                                    currentUser = null
-                                }
-                            }
-                        )
-                    }
-                }
+            if (showSplash) {
+                SplashScreen(onGetStarted = { showSplash = false })
+            } else {
+                DmqsWorkspaceShell(
+                    vm = vm,
+                    onThemeChanged = { themeOverride = it }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AuthenticatedDmqsShell(
+private fun DmqsWorkspaceShell(
     vm: DmqsViewModel,
-    userEmail: String,
-    userDisplayName: String,
-    onThemeChanged: (ThemeMode) -> Unit,
-    onSignOut: () -> Unit
+    onThemeChanged: (ThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -205,6 +148,7 @@ private fun AuthenticatedDmqsShell(
     val riskConfig = (riskState as? DataUiState.Success)?.data
     val codeFiles = (codeState as? DataUiState.Success)?.data.orEmpty()
 
+    val displayName = profile?.displayName ?: "Trader"
     val activeThemeMode = localTheme ?: when (profile?.themeMode) {
         "DARK" -> ThemeMode.DARK
         "SYSTEM" -> ThemeMode.SYSTEM
@@ -299,7 +243,7 @@ private fun AuthenticatedDmqsShell(
         ) {
             when (currentScreen) {
                 DmqsScreen.HOME -> HomeDashboardScreen(
-                    displayName = profile?.displayName ?: userDisplayName,
+                    displayName = displayName,
                     strategies = strategies,
                     backtests = backtests,
                     signals = signals,
@@ -390,16 +334,17 @@ private fun AuthenticatedDmqsShell(
                 )
 
                 DmqsScreen.SETTINGS -> SettingsScreen(
-                    displayName = profile?.displayName ?: userDisplayName,
-                    email = userEmail,
+                    displayName = displayName,
                     profile = profile,
                     currentThemeMode = activeThemeMode,
                     onChangeTheme = vm::setThemeMode,
+                    onUpdateDisplayName = vm::updateDisplayName,
                     onUpdateNotifications = vm::updateNotifications,
                     onExportBackup = {
                         val json = buildString {
                             appendLine("{")
                             appendLine("  \"app\": \"DMQS Research AI\",")
+                            appendLine("  \"storage\": \"local_device\",")
                             appendLine("  \"strategiesCount\": ${strategies.size},")
                             appendLine("  \"signalsCount\": ${signals.size},")
                             appendLine("  \"backtestsCount\": ${backtests.size},")
@@ -411,7 +356,6 @@ private fun AuthenticatedDmqsShell(
                     },
                     onClearBacktests = vm::clearAllBacktests,
                     onResetSettings = vm::resetSettingsToDefaults,
-                    onSignOut = onSignOut,
                     onBack = ::popBack
                 )
 

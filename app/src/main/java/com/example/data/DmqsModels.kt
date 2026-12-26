@@ -1,29 +1,22 @@
 package com.example.data
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "user_profile")
 data class UserProfile(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "default",
     val displayName: String = "Trader",
     val themeMode: String = "LIGHT",
     val signalAlertsEnabled: Boolean = true,
     val researchSummaryEnabled: Boolean = true,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "strategies")
 data class Strategy(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val name: String = "",
     val subtitle: String = "",
     val category: String = "POPULAR",
@@ -37,15 +30,13 @@ data class Strategy(
     val tested: Boolean = false,
     val lastReturnPct: Double? = null,
     val lastWinRatePct: Double? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "signals")
 data class TradingSignal(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val pair: String = "EUR/USD",
     val timeframe: String = "M15",
     val action: String = "NO_TRADE",
@@ -60,14 +51,12 @@ data class TradingSignal(
     val reasonsAgainst: List<String> = emptyList(),
     val dataSource: String = "SIMULATED_SAMPLE",
     val archived: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "backtests")
 data class BacktestRecord(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val strategyId: String = "",
     val strategyName: String = "",
     val pair: String = "EUR/USD",
@@ -90,14 +79,12 @@ data class BacktestRecord(
     val spreadPips: Double = 1.2,
     val slippagePips: Double = 0.4,
     val equityPoints: List<Double> = emptyList(),
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "notes")
 data class ResearchNote(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val title: String = "",
     val content: String = "",
     val pairTag: String = "EUR/USD",
@@ -106,15 +93,13 @@ data class ResearchNote(
     val italicEnabled: Boolean = false,
     val underlineEnabled: Boolean = false,
     val alignment: String = "LEFT",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "risk_config")
 data class RiskConfig(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "current",
     val positionSizePct: Double = 1.0,
     val riskPerTradePct: Double = 1.0,
     val stopLossPips: Double = 30.0,
@@ -124,29 +109,25 @@ data class RiskConfig(
     val maxDrawdownPct: Double = 10.0,
     val maxConsecutiveLosses: Long = 4L,
     val emergencyLocked: Boolean = true,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "sketches")
 data class ChartSketch(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val title: String = "",
     val pair: String = "EUR/USD",
     val timeframe: String = "M15",
     val annotationCount: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis()
 )
 
-@Keep
-@IgnoreExtraProperties
+@Entity(tableName = "code_files")
 data class CodeFile(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val folder: String = "strategies",
     val name: String = "main.py",
     val language: String = "Python",
     val content: String = "",
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAt: Long = System.currentTimeMillis()
 )

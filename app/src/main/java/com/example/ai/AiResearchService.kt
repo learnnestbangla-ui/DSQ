@@ -1,9 +1,9 @@
 package com.example.ai
 
 import android.util.Log
-import com.example.quant.MarketDataEngine
 import com.example.quant.MarketInsightsSummary
 import com.example.quant.MarketSnapshot
+import java.util.Locale
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -159,15 +159,16 @@ class AiResearchService {
 
             Instrument: ${snapshot.pair}
             Timeframe: ${snapshot.timeframe}
-            Current Reference Price: ${"%.${decimals}f".format(snapshot.currentPrice)}
-            Period Change: ${"%.2f".format(snapshot.changePct)}%
-            EMA20: ${"%.${decimals}f".format(insights.emaFastLast)}
-            EMA50: ${"%.${decimals}f".format(insights.emaSlowLast)}
-            RSI(14): ${"%.2f".format(insights.rsiLast)}
-            MACD Histogram: ${"%.${decimals + 1}f".format(insights.macdHistLast)}
-            ATR(14): ${"%.${decimals}f".format(insights.atrLast)}
-            Support: ${"%.${decimals}f".format(insights.support)}
-            Resistance: ${"%.${decimals}f".format(insights.resistance)}
+            Current Reference Price: ${String.format(Locale.US, "%.${decimals}f", snapshot.currentPrice)}
+            Period Change: ${String.format(Locale.US, "%.2f", snapshot.changePct)}%
+            EMA20: ${String.format(Locale.US, "%.${decimals}f", insights.emaFastLast)}
+            EMA50: ${String.format(Locale.US, "%.${decimals}f", insights.emaSlowLast)}
+            RSI(14): ${String.format(Locale.US, "%.2f", insights.rsiLast)}
+            ADX(14): ${String.format(Locale.US, "%.2f", insights.adxLast)}
+            MACD Histogram: ${String.format(Locale.US, "%.${decimals + 1}f", insights.macdHistLast)}
+            ATR(14): ${String.format(Locale.US, "%.${decimals}f", insights.atrLast)}
+            Support: ${String.format(Locale.US, "%.${decimals}f", insights.support)}
+            Resistance: ${String.format(Locale.US, "%.${decimals}f", insights.resistance)}
             Market Structure: ${insights.structureTag}
             Volatility: ${insights.volatilityLabel}
             Research Risk Setting: ${riskPerTradePct}% per trade, SL ${slPips} pips, TP ${tpPips} pips (1 pip = ${snapshot.pipSize}).
@@ -191,9 +192,22 @@ class AiResearchService {
             val evidence = (0 until evidenceArr.length()).mapNotNull { evidenceArr.optString(it).takeIf(String::isNotBlank) }.take(6)
             val against = (0 until againstArr.length()).mapNotNull { againstArr.optString(it).takeIf(String::isNotBlank) }.take(6)
 
-            val entry = obj.optDouble("entryPrice", snapshot.currentPrice)
-            val fallbackSl = if (action == "SELL") entry + slPips * snapshot.pipSize else entry - slPips * snapshot.pipSize
-            val fallbackTp = if (action == "SELL") entry - tpPips * snapshot.pipSize else entry + tpPips * snapshot.pipSize
+            val rawEntry = obj.optDouble("entryPrice", snapshot.currentPrice)
+            val entry = if (rawEntry.isFinite() && rawEntry > 0.0) rawEntry else snapshot.currentPrice
+            val fallbackSl = if (action == "SELL") entry + slPips * snapshot.pipSize else (entry - slPips * snapshot.pipSize).coerceAtLeast(snapshot.pipSize)
+            val fallbackTp = if (action == "SELL") (entry - tpPips * snapshot.pipSize).coerceAtLeast(snapshot.pipSize) else entry + tpPips * snapshot.pipSize
+
+            val rawSl = obj.optDouble("stopLoss", fallbackSl)
+            val rawTp = obj.optDouble("takeProfit", fallbackTp)
+            val validSl = rawSl.takeIf { it.isFinite() && it > 0.0 } ?: fallbackSl
+            val validTp = rawTp.takeIf { it.isFinite() && it > 0.0 } ?: fallbackTp
+
+            val slOk = (action == "BUY" && validSl < entry) || (action == "SELL" && validSl > entry) || action == "NO_TRADE"
+            val tpOk = (action == "BUY" && validTp > entry) || (action == "SELL" && validTp < entry) || action == "NO_TRADE"
+            val finalSl = if (slOk) validSl else fallbackSl
+            val finalTp = if (tpOk) validTp else fallbackTp
+
+            val computedRr = kotlin.math.abs(finalTp - entry) / kotlin.math.abs(entry - finalSl).coerceAtLeast(snapshot.pipSize * 0.1)
 
             val decision = AiResearchDecision(
                 pair = snapshot.pair,
@@ -202,10 +216,12 @@ class AiResearchService {
                 direction = obj.optString("direction", "NEUTRAL"),
                 signal = action,
                 confidence = obj.optInt("confidence", insights.scoreOutOf100).coerceIn(0, 95),
-                entryPrice = if (entry > 0) entry else snapshot.currentPrice,
-                stopLoss = obj.optDouble("stopLoss", fallbackSl).takeIf { it > 0 } ?: fallbackSl,
-                takeProfit = obj.optDouble("takeProfit", fallbackTp).takeIf { it > 0 } ?: fallbackTp,
-                riskReward = obj.optString("riskReward", "1:${"%.1f".format(tpPips / slPips.coerceAtLeast(1.0))}"),
+                entryPrice = entry,
+                stopLoss = finalSl,
+                takeProfit = finalTp,
+                riskReward = obj.optString("riskReward", "1:${String.format(Locale.US, "%.1f", computedRr)}").ifBlank {
+                    "1:${String.format(Locale.US, "%.1f", computedRr)}"
+                },
                 reasoning = obj.optString("reasoning", "Evaluation based on current indicator confluence."),
                 supportingEvidence = evidence.ifEmpty { insights.bulletInsights },
                 reasonsAgainst = against.ifEmpty { listOf("Simulated historical sample — validate on broker CSV before demo testing.") },

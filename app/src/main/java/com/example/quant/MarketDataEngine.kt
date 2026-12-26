@@ -1,5 +1,7 @@
 package com.example.quant
 
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -42,7 +44,7 @@ object MarketDataEngine {
     val SUPPORTED_PAIRS = listOf("EUR/USD", "GBP/USD", "XAU/USD")
     val SUPPORTED_TIMEFRAMES = listOf("M1", "M5", "M15", "H1")
 
-    private val customCandles = mutableMapOf<String, List<Candle>>()
+    private val customCandles = ConcurrentHashMap<String, List<Candle>>()
 
     fun decimalsFor(pair: String): Int = if (pair == "XAU/USD") 2 else 4
     fun pipSizeFor(pair: String): Double = if (pair == "XAU/USD") 0.10 else 0.0001
@@ -55,7 +57,8 @@ object MarketDataEngine {
 
     fun formatPrice(pair: String, price: Double): String {
         val decimals = decimalsFor(pair)
-        return "%.${decimals}f".format(price)
+        val safe = if (price.isFinite()) price else 0.0
+        return String.format(Locale.US, "%.${decimals}f", safe)
     }
 
     fun importCsvCandles(pair: String, timeframe: String, csvText: String): Result<DataValidationReport> {
@@ -71,11 +74,11 @@ object MarketDataEngine {
                 }
                 if (cols.size < 5) continue
                 val ts = cols[0].toLongOrNull() ?: (1735000000L + idx * tfSeconds(timeframe))
-                val o = cols[1].toDoubleOrNull() ?: continue
-                val h = cols[2].toDoubleOrNull() ?: continue
-                val l = cols[3].toDoubleOrNull() ?: continue
-                val c = cols[4].toDoubleOrNull() ?: continue
-                val v = cols.getOrNull(5)?.toDoubleOrNull() ?: 100.0
+                val o = cols[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
+                val h = cols[2].toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
+                val l = cols[3].toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
+                val c = cols[4].toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
+                val v = cols.getOrNull(5)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 100.0
                 parsed.add(Candle(ts, o, h, l, c, v))
             }
             if (parsed.size < 10) {
@@ -83,14 +86,31 @@ object MarketDataEngine {
             }
             val report = validateCandles(parsed, tfSeconds(timeframe))
             val sanitized = parsed
-                .filter { it.open > 0 && it.high > 0 && it.low > 0 && it.close > 0 && it.high >= max(it.open, it.close) && it.low <= min(it.open, it.close) }
+                .filter {
+                    it.open > 0 && it.high > 0 && it.low > 0 && it.close > 0 &&
+                        it.high >= max(it.open, it.close) &&
+                        it.low <= min(it.open, it.close) &&
+                        it.high >= it.low
+                }
                 .distinctBy { it.timestampEpochSec }
                 .sortedBy { it.timestampEpochSec }
+            if (sanitized.size < 10) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "Only ${sanitized.size} clean OHLC rows remained after validation (need at least 10)."
+                    )
+                )
+            }
             customCandles["$pair|$timeframe"] = sanitized
-            Result.success(report)
+            Result.success(report.copy(totalCandles = sanitized.size))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    fun clearImportedCsv(pair: String? = null, timeframe: String? = null) {
+        if (pair == null || timeframe == null) customCandles.clear()
+        else customCandles.remove("$pair|$timeframe")
     }
 
     fun getMarketSnapshot(pair: String, timeframe: String, count: Int = 180): MarketSnapshot {

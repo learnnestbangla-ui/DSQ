@@ -174,9 +174,19 @@ fun PerformanceReportScreen(
                 // Monthly Returns Bar Chart matching Screen 09 purple bars
                 if (selectedTab == 0 || selectedTab == 1) {
                     item {
-                        val monthly = latestOutput?.monthlyReturnsPct ?: listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec").mapIndexed { i, m ->
-                            val slice = if (backtests.isNotEmpty()) backtests[i % backtests.size].totalReturnPct else 0.0
-                            m to slice
+                        val monthly = latestOutput?.monthlyReturnsPct ?: run {
+                            val pts = primary.equityPoints
+                            val labels = listOf("P1", "P2", "P3", "P4", "P5", "P6")
+                            if (pts.size >= 7) {
+                                labels.mapIndexed { i, m ->
+                                    val a = (i * (pts.size - 1)) / labels.size
+                                    val b = ((i + 1) * (pts.size - 1)) / labels.size
+                                    val pct = if (pts[a] > 0.0) ((pts[b] - pts[a]) / pts[a]) * 100.0 else 0.0
+                                    m to pct
+                                }
+                            } else {
+                                labels.map { it to 0.0 }
+                            }
                         }
                         ClayCard {
                             Text("Monthly Performance", style = MaterialTheme.typography.titleMedium.copy(fontFamily = OutfitFontFamily))
@@ -438,15 +448,6 @@ private fun WinLossDonut(winFrac: Float, modifier: Modifier = Modifier) {
             color = DmqsGreen,
             startAngle = -90f,
             sweepAngle = 360f * winFrac,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Butt)
-        )
-        drawArc(
-            color = DmqsBlue,
-            startAngle = -90f + 360f * winFrac,
-            sweepAngle = 14f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,

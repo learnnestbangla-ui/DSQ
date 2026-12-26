@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -89,15 +90,14 @@ import com.example.ui.theme.ThemeMode
 @Composable
 fun SettingsScreen(
     displayName: String,
-    email: String,
     profile: UserProfile?,
     currentThemeMode: ThemeMode,
     onChangeTheme: (ThemeMode) -> Unit,
+    onUpdateDisplayName: (String) -> Unit,
     onUpdateNotifications: (Boolean, Boolean) -> Unit,
     onExportBackup: () -> Unit,
     onClearBacktests: () -> Unit,
     onResetSettings: () -> Unit,
-    onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -106,6 +106,8 @@ fun SettingsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
+    var nameDraft by remember(displayName) { mutableStateOf(displayName) }
 
     val signalAlerts = profile?.signalAlertsEnabled ?: true
     val summaryAlerts = profile?.researchSummaryEnabled ?: true
@@ -150,7 +152,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                email.ifBlank { "Research Member" },
+                                "Local Device Workspace · No Account Required",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -158,6 +160,19 @@ fun SettingsScreen(
                                 "Mode: Research Only · Demo Prepared",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DmqsPurple
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                nameDraft = displayName
+                                showEditNameDialog = true
+                            },
+                            modifier = Modifier.testTag("settings_edit_name_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Edit Display Name",
+                                tint = DmqsPurple
                             )
                         }
                     }
@@ -265,16 +280,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Sign Out
             item {
-                DmqsSecondaryButton(
-                    text = "Sign Out",
-                    onClick = onSignOut,
-                    containerColor = DmqsTheme.colors.negativeContainer,
-                    contentColor = DmqsRed,
-                    testTag = "settings_sign_out_button",
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Spacer(Modifier.height(14.dp))
             }
         }
@@ -297,7 +303,7 @@ fun SettingsScreen(
     if (showClearDialog) {
         DmqsConfirmDialog(
             title = "Clear Backtest History",
-            message = "This will permanently delete your stored backtest records from cloud storage.",
+            message = "This will permanently delete your stored backtest records from this device.",
             confirmLabel = "Clear All",
             isDestructive = true,
             onDismiss = { showClearDialog = false },
@@ -308,10 +314,63 @@ fun SettingsScreen(
         )
     }
 
+    if (showEditNameDialog) {
+        Dialog(onDismissRequest = { showEditNameDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 18.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = "Edit Display Name",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = OutfitFontFamily, fontSize = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Stored only on this device. No account is needed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it.take(40) },
+                        singleLine = true,
+                        label = { Text("Display Name") },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_name_input")
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DmqsSecondaryButton(
+                            text = "Cancel",
+                            onClick = { showEditNameDialog = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        DmqsGradientButton(
+                            text = "Save",
+                            onClick = {
+                                onUpdateDisplayName(nameDraft.ifBlank { "Trader" })
+                                showEditNameDialog = false
+                            },
+                            testTag = "settings_save_name_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     if (showAboutDialog) {
         DmqsConfirmDialog(
             title = "DMQS Research AI v1.0.0",
-            message = "RESEARCH MODE: ENABLED\nREAL TRADING: DISABLED\nDEMO EXECUTION: PREPARED (Windows MT5 host required).\n\nAll charts display simulated historical samples unless you import your own OHLC CSV.",
+            message = "RESEARCH MODE: ENABLED\nREAL TRADING: DISABLED\nDEMO EXECUTION: PREPARED (Windows MT5 host required).\n\nAll data stays locally on this device with no account required. All charts display simulated historical samples unless you import your own OHLC CSV.",
             confirmLabel = "OK",
             showCancel = false,
             isDestructive = false,

@@ -18,9 +18,9 @@ import com.example.quant.BacktestOutput
 import com.example.quant.MarketDataEngine
 import com.example.quant.MarketInsightsSummary
 import com.example.quant.MarketSnapshot
+import com.example.quant.RiskEngine
 import com.example.quant.TechnicalIndicators
 import com.example.ui.theme.ThemeMode
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,8 +63,6 @@ enum class DmqsScreen {
 }
 
 class DmqsViewModel(
-    private val userId: String,
-    private val userDisplayName: String,
     private val repository: DmqsRepository,
     private val aiService: AiResearchService = AiResearchService()
 ) : ViewModel() {
@@ -72,38 +70,34 @@ class DmqsViewModel(
     private fun <T> Flow<T>.asDataState(defaultValue: DataUiState<T> = DataUiState.Loading): StateFlow<DataUiState<T>> =
         this.map<T, DataUiState<T>> { DataUiState.Success(it) }
             .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val root = firestoreError ?: error
-                emit(DataUiState.Error(root.message ?: "Unable to sync cloud data."))
+                if (error is CancellationException) throw error
+                emit(DataUiState.Error(error.message ?: "Unable to load local workspace data."))
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), defaultValue)
 
     val profileState: StateFlow<DataUiState<UserProfile?>> =
-        repository.observeProfile(userId).asDataState()
+        repository.observeProfile().asDataState()
 
     val strategiesState: StateFlow<DataUiState<List<Strategy>>> =
-        repository.observeStrategies(userId).asDataState()
+        repository.observeStrategies().asDataState()
 
     val signalsState: StateFlow<DataUiState<List<TradingSignal>>> =
-        repository.observeSignals(userId).asDataState()
+        repository.observeSignals().asDataState()
 
     val backtestsState: StateFlow<DataUiState<List<BacktestRecord>>> =
-        repository.observeBacktests(userId).asDataState()
+        repository.observeBacktests().asDataState()
 
     val notesState: StateFlow<DataUiState<List<ResearchNote>>> =
-        repository.observeNotes(userId).asDataState()
+        repository.observeNotes().asDataState()
 
     val riskConfigState: StateFlow<DataUiState<RiskConfig?>> =
-        repository.observeRiskConfig(userId).asDataState()
+        repository.observeRiskConfig().asDataState()
 
     val sketchesState: StateFlow<DataUiState<List<ChartSketch>>> =
-        repository.observeSketches(userId).asDataState()
+        repository.observeSketches().asDataState()
 
     val codeFilesState: StateFlow<DataUiState<List<CodeFile>>> =
-        repository.observeCodeFiles(userId).asDataState()
+        repository.observeCodeFiles().asDataState()
 
     // Market & Research local state
     private val _selectedPair = MutableStateFlow("EUR/USD")
@@ -138,7 +132,7 @@ class DmqsViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureDefaultsInitialized(userDisplayName)
+            repository.ensureDefaultsInitialized("Trader")
         }
     }
 
@@ -215,7 +209,7 @@ class DmqsViewModel(
                         showToast("Backtest saved: ${output.record.totalTrades} trades (${output.record.dataSource}).")
                     }
                     .onFailure { err ->
-                        showToast("Backtest ran locally, cloud save failed: ${err.localizedMessage}")
+                        showToast("Backtest ran, local save failed: ${err.localizedMessage}")
                     }
             } finally {
                 _isBacktesting.value = false
@@ -244,21 +238,33 @@ class DmqsViewModel(
                 _aiState.value = AiAgentUiState.Running(stage, label)
             }
             result.onSuccess { decision ->
-                _aiState.value = AiAgentUiState.Success(decision)
+                val riskEval = RiskEngine.evaluateSignal(
+                    action = decision.signal,
+                    entryPrice = decision.entryPrice,
+                    stopLoss = decision.stopLoss,
+                    takeProfit = decision.takeProfit,
+                    config = riskCfg,
+                    pipSize = snap.pipSize
+                )
+                val finalDecision = if (riskEval.allowed) decision else decision.copy(
+                    signal = riskEval.effectiveAction,
+                    reasonsAgainst = (decision.reasonsAgainst + riskEval.rejectionReasons.map { "Risk Gate: $it" }).take(8)
+                )
+                _aiState.value = AiAgentUiState.Success(finalDecision)
                 repository.addSignal(
                     TradingSignal(
-                        pair = decision.pair,
-                        timeframe = decision.timeframe,
-                        action = decision.signal,
-                        marketCondition = decision.marketCondition,
-                        confidence = decision.confidence.toLong(),
-                        entryPrice = decision.entryPrice,
-                        stopLoss = decision.stopLoss,
-                        takeProfit = decision.takeProfit,
-                        riskReward = decision.riskReward,
-                        reasoning = decision.reasoning,
-                        supportingEvidence = decision.supportingEvidence,
-                        reasonsAgainst = decision.reasonsAgainst,
+                        pair = finalDecision.pair,
+                        timeframe = finalDecision.timeframe,
+                        action = finalDecision.signal,
+                        marketCondition = finalDecision.marketCondition,
+                        confidence = finalDecision.confidence.toLong(),
+                        entryPrice = finalDecision.entryPrice,
+                        stopLoss = finalDecision.stopLoss,
+                        takeProfit = finalDecision.takeProfit,
+                        riskReward = finalDecision.riskReward,
+                        reasoning = finalDecision.reasoning,
+                        supportingEvidence = finalDecision.supportingEvidence,
+                        reasonsAgainst = finalDecision.reasonsAgainst,
                         dataSource = "AI_ANALYSIS",
                         archived = false
                     )
@@ -389,6 +395,14 @@ class DmqsViewModel(
         }
     }
 
+    fun updateDisplayName(newName: String) {
+        viewModelScope.launch {
+            repository.updateProfile(displayName = newName)
+                .onSuccess { showToast("Display name updated.") }
+                .onFailure { showToast("Failed to update name: ${it.localizedMessage}") }
+        }
+    }
+
     fun updateNotifications(signalAlerts: Boolean, summaryAlerts: Boolean) {
         viewModelScope.launch {
             repository.updateProfile(
@@ -400,16 +414,16 @@ class DmqsViewModel(
     }
 
     fun clearAllBacktests() {
-        val ids = (backtestsState.value as? DataUiState.Success)?.data?.map { it.id }.orEmpty()
-        if (ids.isEmpty()) {
+        val count = (backtestsState.value as? DataUiState.Success)?.data?.size ?: 0
+        if (count == 0) {
             showToast("No backtests to clear.")
             return
         }
         viewModelScope.launch {
-            repository.clearAllBacktests(ids)
+            repository.clearAllBacktests()
                 .onSuccess {
                     _latestBacktest.value = null
-                    showToast("Cleared ${ids.size} backtest records.")
+                    showToast("Cleared $count backtest records.")
                 }
                 .onFailure { showToast("Failed to clear history.") }
         }

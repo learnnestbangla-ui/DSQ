@@ -1,5 +1,6 @@
 package com.example.quant
 
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -28,6 +29,7 @@ data class MarketInsightsSummary(
     val emaSlowLast: Double,
     val macdHistLast: Double,
     val atrLast: Double,
+    val adxLast: Double = 0.0,
     val condition: String,
     val scoreOutOf100: Int,
     val bulletInsights: List<String>
@@ -37,12 +39,13 @@ object TechnicalIndicators {
 
     fun sma(values: List<Double>, period: Int): List<Double> {
         if (values.isEmpty()) return emptyList()
+        val safePeriod = period.coerceAtLeast(1)
         val out = MutableList(values.size) { values.first() }
         var sum = 0.0
         for (i in values.indices) {
             sum += values[i]
-            if (i >= period) sum -= values[i - period]
-            val denom = (i + 1).coerceAtMost(period)
+            if (i >= safePeriod) sum -= values[i - safePeriod]
+            val denom = (i + 1).coerceAtMost(safePeriod)
             out[i] = sum / denom
         }
         return out
@@ -50,7 +53,8 @@ object TechnicalIndicators {
 
     fun ema(values: List<Double>, period: Int): List<Double> {
         if (values.isEmpty()) return emptyList()
-        val k = 2.0 / (period + 1.0)
+        val safePeriod = period.coerceAtLeast(1)
+        val k = 2.0 / (safePeriod + 1.0)
         val out = ArrayList<Double>(values.size)
         var prev = values.first()
         out.add(prev)
@@ -64,6 +68,7 @@ object TechnicalIndicators {
 
     fun rsi(closes: List<Double>, period: Int = 14): List<Double> {
         if (closes.size < 2) return List(closes.size) { 50.0 }
+        val safePeriod = period.coerceAtLeast(1)
         val out = MutableList(closes.size) { 50.0 }
         var avgGain = 0.0
         var avgLoss = 0.0
@@ -71,15 +76,21 @@ object TechnicalIndicators {
             val diff = closes[i] - closes[i - 1]
             val gain = if (diff > 0) diff else 0.0
             val loss = if (diff < 0) -diff else 0.0
-            if (i <= period) {
-                avgGain += gain / period
-                avgLoss += loss / period
+            if (i <= safePeriod) {
+                avgGain += gain / safePeriod
+                avgLoss += loss / safePeriod
             } else {
-                avgGain = (avgGain * (period - 1) + gain) / period
-                avgLoss = (avgLoss * (period - 1) + loss) / period
+                avgGain = (avgGain * (safePeriod - 1) + gain) / safePeriod
+                avgLoss = (avgLoss * (safePeriod - 1) + loss) / safePeriod
             }
-            val rs = if (avgLoss == 0.0) 100.0 else avgGain / avgLoss
-            out[i] = (100.0 - (100.0 / (1.0 + rs))).coerceIn(0.0, 100.0)
+            out[i] = when {
+                avgGain == 0.0 && avgLoss == 0.0 -> 50.0
+                avgLoss == 0.0 -> 100.0
+                else -> {
+                    val rs = avgGain / avgLoss
+                    (100.0 - (100.0 / (1.0 + rs))).coerceIn(0.0, 100.0)
+                }
+            }
         }
         return out
     }
@@ -107,7 +118,67 @@ object TechnicalIndicators {
             )
             tr.add(trueRange)
         }
-        return ema(tr, period)
+        return ema(tr, period.coerceAtLeast(1))
+    }
+
+    /**
+     * Wilder-smoothed Average Directional Index (ADX), measuring trend strength from 0..100.
+     */
+    fun adx(candles: List<Candle>, period: Int = 14): List<Double> {
+        if (candles.size < 2) return List(candles.size) { 0.0 }
+        val safePeriod = period.coerceAtLeast(1)
+        val plusDm = DoubleArray(candles.size)
+        val minusDm = DoubleArray(candles.size)
+        val tr = DoubleArray(candles.size)
+        tr[0] = (candles[0].high - candles[0].low).coerceAtLeast(0.0)
+
+        for (i in 1 until candles.size) {
+            val cur = candles[i]
+            val prev = candles[i - 1]
+            val upMove = cur.high - prev.high
+            val downMove = prev.low - cur.low
+            plusDm[i] = if (upMove > downMove && upMove > 0.0) upMove else 0.0
+            minusDm[i] = if (downMove > upMove && downMove > 0.0) downMove else 0.0
+            tr[i] = max(
+                cur.high - cur.low,
+                max(abs(cur.high - prev.close), abs(cur.low - prev.close))
+            ).coerceAtLeast(0.0)
+        }
+
+        val dx = MutableList(candles.size) { 0.0 }
+        var smTr = 0.0
+        var smPlus = 0.0
+        var smMinus = 0.0
+
+        for (i in 1 until candles.size) {
+            if (i <= safePeriod) {
+                smTr += tr[i]
+                smPlus += plusDm[i]
+                smMinus += minusDm[i]
+            } else {
+                smTr = smTr - (smTr / safePeriod) + tr[i]
+                smPlus = smPlus - (smPlus / safePeriod) + plusDm[i]
+                smMinus = smMinus - (smMinus / safePeriod) + minusDm[i]
+            }
+            if (smTr > 1e-12) {
+                val pdi = 100.0 * (smPlus / smTr)
+                val mdi = 100.0 * (smMinus / smTr)
+                val sumDi = pdi + mdi
+                dx[i] = if (sumDi > 1e-12) (100.0 * abs(pdi - mdi) / sumDi).coerceIn(0.0, 100.0) else 0.0
+            }
+        }
+
+        val adxOut = MutableList(candles.size) { 0.0 }
+        var prevAdx = 0.0
+        for (i in 1 until candles.size) {
+            prevAdx = if (i <= safePeriod) {
+                dx.subList(1, i + 1).average()
+            } else {
+                ((prevAdx * (safePeriod - 1)) + dx[i]) / safePeriod
+            }
+            adxOut[i] = prevAdx.coerceIn(0.0, 100.0)
+        }
+        return adxOut
     }
 
     fun bollingerBands(closes: List<Double>, period: Int = 20, mult: Double = 2.0): BollingerBands {
@@ -150,12 +221,32 @@ object TechnicalIndicators {
     }
 
     fun analyzeSnapshot(snapshot: MarketSnapshot): MarketInsightsSummary {
+        if (snapshot.candles.isEmpty()) {
+            return MarketInsightsSummary(
+                trend = "No Data",
+                momentum = "Neutral Momentum",
+                support = 0.0,
+                resistance = 0.0,
+                volatilityLabel = "Unknown",
+                structureTag = "Insufficient Data",
+                rsiLast = 50.0,
+                emaFastLast = 0.0,
+                emaSlowLast = 0.0,
+                macdHistLast = 0.0,
+                atrLast = 0.0,
+                adxLast = 0.0,
+                condition = "Ranging",
+                scoreOutOf100 = 50,
+                bulletInsights = listOf("No candle data available for analysis.")
+            )
+        }
         val closes = snapshot.candles.map { it.close }
         val ema20 = ema(closes, 20)
         val ema50 = ema(closes, 50)
         val rsi14 = rsi(closes, 14)
         val macdSeries = macd(closes)
         val atr14 = atr(snapshot.candles, 14)
+        val adx14 = adx(snapshot.candles, 14)
         val (support, resistance) = supportResistance(snapshot.candles, 32)
         val structure = detectMarketStructure(snapshot.candles)
 
@@ -204,13 +295,14 @@ object TechnicalIndicators {
         if (mHist > 0) confluence += 8 else confluence -= 8
         val score = (if (confluence >= 50) confluence else 100 - confluence).coerceIn(50, 94)
 
+        val adxLast = adx14.lastOrNull() ?: 0.0
         val fmtSup = MarketDataEngine.formatPrice(snapshot.pair, support)
         val fmtRes = MarketDataEngine.formatPrice(snapshot.pair, resistance)
         val bullets = listOf(
             if (trend.startsWith("Bullish")) "Uptrend holds above support $fmtSup"
             else if (trend.startsWith("Bearish")) "Downtrend pressured below $fmtRes"
             else "Price consolidating between $fmtSup and $fmtRes",
-            "$momentum momentum in ${snapshot.timeframe} (RSI %.1f)".format(rLast),
+            "$momentum momentum in ${snapshot.timeframe} (RSI ${String.format(Locale.US, "%.1f", rLast)}, ADX ${String.format(Locale.US, "%.1f", adxLast)})",
             "Key resistance: $fmtRes · Support: $fmtSup"
         )
 
@@ -226,6 +318,7 @@ object TechnicalIndicators {
             emaSlowLast = eSlow,
             macdHistLast = mHist,
             atrLast = aLast,
+            adxLast = adxLast,
             condition = condition,
             scoreOutOf100 = score,
             bulletInsights = bullets

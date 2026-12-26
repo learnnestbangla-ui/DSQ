@@ -67,8 +67,29 @@ object BacktestEngine {
         var entry = 0.0
         var entryBar = 0
 
+        if (candles.size < 35) {
+            return BacktestOutput(
+                record = BacktestRecord(
+                    strategyId = strategy.id.ifBlank { "local_strat" },
+                    strategyName = strategy.name,
+                    pair = snapshot.pair,
+                    timeframe = snapshot.timeframe,
+                    periodLabel = periodLabel,
+                    dataSource = snapshot.dataSource,
+                    spreadPips = spreadPips,
+                    slippagePips = slippagePips,
+                    equityPoints = listOf(10000.0, 10000.0)
+                ),
+                trades = emptyList(),
+                monthlyReturnsPct = listOf("P1", "P2", "P3", "P4", "P5", "P6").map { it to 0.0 },
+                inSampleReturnPct = 0.0,
+                outOfSampleReturnPct = 0.0,
+                limitationsNote = "Insufficient bars (${candles.size}); at least 35 candles are required to run a backtest."
+            )
+        }
+
         val startIdx = 30.coerceAtMost(candles.size - 1)
-        val splitIdx = (candles.size * 0.65).toInt()
+        val splitIdx = (candles.size * 0.65).toInt().coerceIn(startIdx, candles.lastIndex)
         var equityAtSplit = equity
 
         for (i in startIdx until candles.size) {
@@ -102,7 +123,8 @@ object BacktestEngine {
                 }
 
                 if (exitPrice != null) {
-                    val rawMove = (exitPrice - entry) * dir - costPrice
+                    // Entry already absorbed 0.5 * costPrice adversely; exit absorbs the remaining 0.5 * costPrice.
+                    val rawMove = (exitPrice - entry) * dir - (costPrice * 0.5)
                     val rMultiple = (rawMove / slDist).coerceIn(-1.5, 4.0)
                     val tradeRetPct = rMultiple * (riskFraction * 100.0) - commissionPctPerRoundTrip
                     equity *= (1.0 + tradeRetPct / 100.0)
@@ -204,11 +226,12 @@ object BacktestEngine {
         val inSamplePct = ((equityAtSplit - 10000.0) / 10000.0) * 100.0
         val oosPct = if (equityAtSplit > 0) ((equity - equityAtSplit) / equityAtSplit) * 100.0 else 0.0
 
-        // Downsample equity curve safely under Firestore 120-element limit
+        // Downsample equity curve safely under 60 points for smooth low-RAM Canvas rendering
         val sampledCurve = downsample(equityCurve, 60)
 
-        // Bucket trades into 6 display months (Jul..Dec)
-        val labels = listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        // Bucket trades into 6 chronological period slices
+        val labels = if (periodLabel.contains("6 Months")) listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        else listOf("P1", "P2", "P3", "P4", "P5", "P6")
         val monthly = labels.mapIndexed { idx, label ->
             if (trades.isEmpty()) label to 0.0
             else {

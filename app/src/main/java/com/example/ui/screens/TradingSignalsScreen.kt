@@ -134,7 +134,7 @@ fun TradingSignalsScreen(
                         "SELL" -> Triple(DmqsRed, DmqsTheme.colors.negativeContainer, Icons.Rounded.ArrowDownward)
                         else -> Triple(MaterialTheme.colorScheme.onSurfaceVariant, DmqsTheme.colors.subtleSurface, Icons.Rounded.HorizontalRule)
                     }
-                    val ts = sig.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Pending"
+                    val ts = if (sig.createdAt > 0L) dateFormat.format(java.util.Date(sig.createdAt)) else "Pending"
 
                     ClayCard(cornerRadius = 18.dp, modifier = Modifier.testTag("signal_card_${sig.action.lowercase()}")) {
                         Row(
