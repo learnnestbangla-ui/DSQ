@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated researcher profile and app preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Display name shown on Home and Settings." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "signalAlertsEnabled": { "type": "boolean" },
+        "researchSummaryEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be submitted via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be submitted via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "themeMode", "signalAlertsEnabled", "researchSummaryEnabled", "createdAt", "updatedAt"]
+    },
+    "Strategy": {
+      "title": "Strategy",
+      "description": "Forex trading strategy definition in Strategy Laboratory.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["POPULAR", "CUSTOM", "AI_IDEAS"] },
+        "indicators": { "type": "array", "description": "Bounded list (max 10) of indicator names." },
+        "entryCondition": { "type": "string" },
+        "exitCondition": { "type": "string" },
+        "stopLossPips": { "type": "number" },
+        "takeProfitPips": { "type": "number" },
+        "timeframe": { "type": "string", "enum": ["M1", "M5", "M15", "H1"] },
+        "pair": { "type": "string", "enum": ["EUR/USD", "GBP/USD", "XAU/USD"] },
+        "tested": { "type": "boolean" },
+        "lastReturnPct": { "type": "number" },
+        "lastWinRatePct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "subtitle", "category", "indicators", "entryCondition", "exitCondition", "stopLossPips", "takeProfitPips", "timeframe", "pair", "tested", "createdAt", "updatedAt"]
+    },
+    "TradingSignal": {
+      "title": "TradingSignal",
+      "description": "Generated BUY, SELL, or NO_TRADE research signal with evidence.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pair": { "type": "string", "enum": ["EUR/USD", "GBP/USD", "XAU/USD"] },
+        "timeframe": { "type": "string", "enum": ["M1", "M5", "M15", "H1"] },
+        "action": { "type": "string", "enum": ["BUY", "SELL", "NO_TRADE"] },
+        "marketCondition": { "type": "string" },
+        "confidence": { "type": "integer" },
+        "entryPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "takeProfit": { "type": "number" },
+        "riskReward": { "type": "string" },
+        "reasoning": { "type": "string" },
+        "supportingEvidence": { "type": "array" },
+        "reasonsAgainst": { "type": "array" },
+        "dataSource": { "type": "string", "enum": ["SIMULATED_SAMPLE", "AI_ANALYSIS", "IMPORTED_CSV"] },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pair", "timeframe", "action", "marketCondition", "confidence", "entryPrice", "stopLoss", "takeProfit", "riskReward", "reasoning", "supportingEvidence", "reasonsAgainst", "dataSource", "archived", "createdAt"]
+    },
+    "BacktestRecord": {
+      "title": "BacktestRecord",
+      "description": "Completed historical simulation result stored for comparison and reports.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "strategyId": { "type": "string" },
+        "strategyName": { "type": "string" },
+        "pair": { "type": "string", "enum": ["EUR/USD", "GBP/USD", "XAU/USD"] },
+        "timeframe": { "type": "string", "enum": ["M1", "M5", "M15", "H1"] },
+        "periodLabel": { "type": "string" },
+        "dataSource": { "type": "string" },
+        "totalReturnPct": { "type": "number" },
+        "winRatePct": { "type": "number" },
+        "profitFactor": { "type": "number" },
+        "maxDrawdownPct": { "type": "number" },
+        "sharpeRatio": { "type": "number" },
+        "sortinoRatio": { "type": "number" },
+        "expectancyPct": { "type": "number" },
+        "avgWinPct": { "type": "number" },
+        "avgLossPct": { "type": "number" },
+        "totalTrades": { "type": "integer" },
+        "winningTrades": { "type": "integer" },
+        "losingTrades": { "type": "integer" },
+        "maxConsecutiveLosses": { "type": "integer" },
+        "spreadPips": { "type": "number" },
+        "slippagePips": { "type": "number" },
+        "equityPoints": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "strategyId", "strategyName", "pair", "timeframe", "periodLabel", "dataSource", "totalReturnPct", "winRatePct", "profitFactor", "maxDrawdownPct", "sharpeRatio", "sortinoRatio", "expectancyPct", "avgWinPct", "avgLossPct", "totalTrades", "winningTrades", "losingTrades", "maxConsecutiveLosses", "spreadPips", "slippagePips", "equityPoints", "createdAt"]
+    },
+    "ResearchNote": {
+      "title": "ResearchNote",
+      "description": "User-authored research journal entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "pairTag": { "type": "string" },
+        "attachedImageUri": { "type": "string" },
+        "boldEnabled": { "type": "boolean" },
+        "italicEnabled": { "type": "boolean" },
+        "underlineEnabled": { "type": "boolean" },
+        "alignment": { "type": "string", "enum": ["LEFT", "CENTER", "RIGHT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "pairTag", "boldEnabled", "italicEnabled", "underlineEnabled", "alignment", "createdAt", "updatedAt"]
+    },
+    "RiskConfig": {
+      "title": "RiskConfig",
+      "description": "Configurable research risk management rules and emergency lock.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "positionSizePct": { "type": "number" },
+        "riskPerTradePct": { "type": "number" },
+        "stopLossPips": { "type": "number" },
+        "takeProfitPips": { "type": "number" },
+        "dailyLossLimitPct": { "type": "number" },
+        "maxOpenPositions": { "type": "integer" },
+        "maxDrawdownPct": { "type": "number" },
+        "maxConsecutiveLosses": { "type": "integer" },
+        "emergencyLocked": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "positionSizePct", "riskPerTradePct", "stopLossPips", "takeProfitPips", "dailyLossLimitPct", "maxOpenPositions", "maxDrawdownPct", "maxConsecutiveLosses", "emergencyLocked", "updatedAt"]
+    },
+    "ChartSketch": {
+      "title": "ChartSketch",
+      "description": "Saved technical chart drawing metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "pair": { "type": "string", "enum": ["EUR/USD", "GBP/USD", "XAU/USD"] },
+        "timeframe": { "type": "string", "enum": ["M1", "M5", "M15", "H1"] },
+        "annotationCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "pair", "timeframe", "annotationCount", "createdAt"]
+    },
+    "CodeFile": {
+      "title": "CodeFile",
+      "description": "Editable research source file in Code Workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "folder": { "type": "string" },
+        "name": { "type": "string" },
+        "language": { "type": "string" },
+        "content": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "folder", "name", "language", "content", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Per-user profile and appearance preferences."
+    },
+    "/users/{userId}/strategies/{strategyId}": {
+      "schema": { "$ref": "Strategy" },
+      "description": "User-owned trading strategies."
+    },
+    "/users/{userId}/signals/{signalId}": {
+      "schema": { "$ref": "TradingSignal" },
+      "description": "User-owned generated trading signals."
+    },
+    "/users/{userId}/backtests/{backtestId}": {
+      "schema": { "$ref": "BacktestRecord" },
+      "description": "User-owned historical backtest records."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "ResearchNote" },
+      "description": "User-owned research journal notes."
+    },
+    "/users/{userId}/riskConfig/{configId}": {
+      "schema": { "$ref": "RiskConfig" },
+      "description": "User-owned risk management parameters."
+    },
+    "/users/{userId}/sketches/{sketchId}": {
+      "schema": { "$ref": "ChartSketch" },
+      "description": "User-owned chart sketch annotations metadata."
+    },
+    "/users/{userId}/codeFiles/{fileId}": {
+      "schema": { "$ref": "CodeFile" },
+      "description": "User-owned code workspace files."
+    }
+  }
+}

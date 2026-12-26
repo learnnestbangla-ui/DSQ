@@ -1,0 +1,6 @@
+{
+  "name": "DMQS Research",
+  "description": "AI-powered Forex research, backtesting, market analysis, strategy laboratory, and risk management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
